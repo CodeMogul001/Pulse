@@ -1,0 +1,345 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #0a0c0f;
+  --bg-surface: #11141a;
+  --bg-surface-hover: #161a22;
+  --bg-elevated: #141820;
+  --border-hairline: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #f2f4f8;
+  --text-secondary: #98a2b3;
+  --text-muted: #667085;
+  --accent: #2e5cff;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(46, 92, 255, 0.14);
+  --long: #22c55e;
+  --long-soft: rgba(34, 197, 94, 0.11);
+  --short: #ef4444;
+  --short-soft: rgba(239, 68, 68, 0.11);
+  --card-glow: rgba(46, 92, 255, 0.1);
+  color-scheme: dark;
+}
+
+[data-theme="midnight"] {
+  --bg-canvas: #07090d;
+  --bg-surface: #0d1017;
+  --bg-surface-hover: #121620;
+  --bg-elevated: #10141c;
+  --border-hairline: rgba(255, 255, 255, 0.065);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --text-primary: #f0f2f6;
+  --text-secondary: #8d97a8;
+  --text-muted: #5d6678;
+  --accent: #3b82f6;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --long: #22c55e;
+  --long-soft: rgba(34, 197, 94, 0.11);
+  --short: #ef4444;
+  --short-soft: rgba(239, 68, 68, 0.11);
+  --card-glow: rgba(59, 130, 246, 0.1);
+  color-scheme: dark;
+}
+
+[data-theme="soft-navy"] {
+  --bg-canvas: #0d1524;
+  --bg-surface: #131e33;
+  --bg-surface-hover: #18253d;
+  --bg-elevated: #152137;
+  --border-hairline: rgba(148, 163, 184, 0.12);
+  --border-strong: rgba(148, 163, 184, 0.22);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent: #14b8a6;
+  --accent-ink: #041412;
+  --accent-soft: rgba(20, 184, 166, 0.14);
+  --long: #22c55e;
+  --long-soft: rgba(34, 197, 94, 0.12);
+  --short: #ef4444;
+  --short-soft: rgba(239, 68, 68, 0.12);
+  --card-glow: rgba(20, 184, 166, 0.1);
+  color-scheme: dark;
+}
+
+[data-theme="minimal"] {
+  --bg-canvas: #f7f8fa;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #f9fafb;
+  --bg-elevated: #ffffff;
+  --border-hairline: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent: #2e5cff;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(46, 92, 255, 0.09);
+  --long: #16a34a;
+  --long-soft: rgba(22, 163, 74, 0.09);
+  --short: #dc2626;
+  --short-soft: rgba(220, 38, 38, 0.09);
+  --card-glow: rgba(46, 92, 255, 0.06);
+  color-scheme: light;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  .font-mono,
+  .tabular-nums {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "cv02" 1, "cv03" 1;
+  }
+}
+
+.pulse-surface {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+}
+
+.pulse-surface-hover {
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pulse-surface-hover:hover {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.pulse-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.pulse-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.pulse-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+/* Solana Wallet Adapter modal styled directly with Pulse theme tokens */
+.wallet-adapter-button {
+  background-color: transparent;
+  border: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  height: 44px;
+  line-height: 44px;
+  padding: 0 20px;
+  border-radius: 8px;
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.wallet-adapter-button-trigger {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.wallet-adapter-button:not([disabled]):hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.wallet-adapter-button[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wallet-adapter-button-end-icon,
+.wallet-adapter-button-start-icon,
+.wallet-adapter-button-end-icon img,
+.wallet-adapter-button-start-icon img {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+}
+
+.wallet-adapter-button-end-icon {
+  margin-left: 12px;
+}
+
+.wallet-adapter-button-start-icon {
+  margin-right: 12px;
+}
+
+.wallet-adapter-collapse {
+  width: 100%;
+}
+
+.wallet-adapter-modal {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 150ms linear;
+  background: rgba(6, 8, 12, 0.68);
+  backdrop-filter: blur(4px);
+  z-index: 1040;
+  overflow-y: auto;
+}
+
+.wallet-adapter-modal.wallet-adapter-modal-fade-in {
+  opacity: 1;
+}
+
+.wallet-adapter-modal-overlay {
+  position: fixed;
+  inset: 0;
+}
+
+.wallet-adapter-modal-container {
+  display: flex;
+  margin: 2rem 1rem;
+  min-height: calc(100vh - 4rem);
+  align-items: center;
+  justify-content: center;
+}
+
+.wallet-adapter-modal-wrapper {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  z-index: 1050;
+  max-width: 400px;
+  width: 100%;
+  border-radius: 12px;
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow: hidden;
+}
+
+.wallet-adapter-modal-wrapper .wallet-adapter-button {
+  width: 100%;
+}
+
+.wallet-adapter-modal-button-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 10px;
+  cursor: pointer;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+}
+
+.wallet-adapter-modal-button-close svg {
+  fill: var(--text-muted);
+  transition: fill 150ms ease;
+}
+
+.wallet-adapter-modal-button-close:hover svg {
+  fill: var(--text-primary);
+}
+
+.wallet-adapter-modal-title {
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 26px;
+  letter-spacing: -0.02em;
+  margin: 0;
+  padding: 32px 24px 20px;
+  text-align: center;
+  color: var(--text-primary);
+}
+
+.wallet-adapter-modal-list {
+  margin: 0 0 12px 0;
+  padding: 0 12px;
+  width: 100%;
+  list-style: none;
+}
+
+.wallet-adapter-modal-list .wallet-adapter-button {
+  font-weight: 500;
+  border-radius: 8px;
+  font-size: 14px;
+  padding: 0 14px;
+}
+
+.wallet-adapter-modal-list .wallet-adapter-button span {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.wallet-adapter-modal-list-more {
+  cursor: pointer;
+  border: none;
+  padding: 10px 20px 18px;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 500;
+  background-color: transparent;
+  color: var(--text-secondary);
+}
+
+.wallet-adapter-modal-list-more svg {
+  fill: currentColor;
+  margin-left: 6px;
+  transition: transform 150ms ease;
+}
+
+.wallet-adapter-modal-list-more-icon-rotate {
+  transform: rotate(180deg);
+}
+
+.wallet-adapter-modal-middle {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 24px 24px;
+  box-sizing: border-box;
+}
+
+.wallet-adapter-modal-middle-button {
+  display: block;
+  cursor: pointer;
+  margin-top: 24px;
+  width: 100%;
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  border: none;
+  border-radius: 8px;
+}
