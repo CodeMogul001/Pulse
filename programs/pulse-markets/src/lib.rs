@@ -402,6 +402,7 @@ pub enum MarketDesign {
     MultiChoice,
     ShortDurationPrice,
     TweetActivity,
+    Football,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq)]
@@ -410,6 +411,7 @@ pub enum OracleKind {
     SwitchboardFeed,
     OptimisticCreator,
     TweetOracle,
+    SportsOracle,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq)]

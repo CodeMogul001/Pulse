@@ -210,7 +210,9 @@ export function CommunityTradeModal({
                     ? 'Tweet Activity · Community CPMM'
                     : market.design === 'short_price'
                       ? 'Price Sprint · Community CPMM'
-                      : 'Community Prediction · CPMM'}
+                      : market.design === 'football'
+                        ? `Football · ${market.footballCriteria?.leagueName || 'Match Market'}`
+                        : 'Community Prediction · CPMM'}
                 </div>
                 <h2 className="text-base font-display font-bold mt-0.5 leading-snug" style={{ color: 'var(--text-primary)' }}>
                   {market.question}
@@ -237,7 +239,7 @@ export function CommunityTradeModal({
                 <div className="text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                   Select Outcome
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className={`grid ${market.outcomes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
                   {market.outcomes.map((outcome) => {
                     const active = selectedOutcome === outcome.index;
                     return (

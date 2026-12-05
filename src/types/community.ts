@@ -1,8 +1,59 @@
-export type MarketDesign = 'binary' | 'multi' | 'short_price' | 'tweet';
+export type MarketDesign = 'binary' | 'multi' | 'short_price' | 'tweet' | 'football';
 
-export type OracleKind = 'pyth' | 'switchboard' | 'optimistic' | 'tweet_oracle';
+export type OracleKind = 'pyth' | 'switchboard' | 'optimistic' | 'tweet_oracle' | 'sports_oracle';
 
 export type CommunityMarketStatus = 'open' | 'proposed' | 'disputed' | 'resolved';
+
+export type FootballMarketType =
+  | '1x2'
+  | 'btts'
+  | 'over_under'
+  | 'correct_score'
+  | 'player_to_score'
+  | 'tournament_winner';
+
+export type FootballLeagueCode =
+  | 'eng.1'
+  | 'uefa.champions'
+  | 'esp.1'
+  | 'ger.1'
+  | 'ita.1'
+  | 'fra.1';
+
+export type FootballMatchPhase = 'upcoming' | 'live' | 'resolved';
+
+export interface FootballCriteria {
+  leagueCode: FootballLeagueCode;
+  leagueName: string;
+  fixtureId?: string;
+  homeTeam: string;
+  awayTeam: string;
+  kickoffTime: number;
+  marketType: FootballMarketType;
+  goalLine?: number;
+  playerName?: string;
+  tournamentName?: string;
+  matchStatus?: FootballMatchPhase;
+  homeScore?: number | null;
+  awayScore?: number | null;
+  statusDetail?: string;
+  isCurated?: boolean;
+}
+
+export interface FootballFixture {
+  id: string;
+  leagueCode: FootballLeagueCode;
+  leagueName: string;
+  homeTeam: string;
+  awayTeam: string;
+  homeAbbr: string;
+  awayAbbr: string;
+  homeScore: number | null;
+  awayScore: number | null;
+  kickoffTime: number;
+  phase: FootballMatchPhase;
+  statusDetail: string;
+}
 
 export interface TweetCriteria {
   handle: string;
@@ -55,6 +106,8 @@ export interface CommunityMarket {
   platformEarnedSol: number;
   tweetCriteria?: TweetCriteria;
   priceCriteria?: PriceOracleCriteria;
+  footballCriteria?: FootballCriteria;
+  isCurated?: boolean;
   lastTxSignature?: string;
 }
 

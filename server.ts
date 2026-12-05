@@ -590,6 +590,123 @@ app.post('/api/oracles/tweet-verify', async (req, res) => {
   }
 });
 
+const ALLOWED_FOOTBALL_LEAGUES: Record<string, string> = {
+  'eng.1': 'Premier League',
+  'uefa.champions': 'UEFA Champions League',
+  'esp.1': 'La Liga',
+  'ger.1': 'Bundesliga',
+  'ita.1': 'Serie A',
+  'fra.1': 'Ligue 1',
+};
+
+interface EspnCompetitor {
+  homeAway?: string;
+  score?: string;
+  team?: {
+    displayName?: string;
+    shortDisplayName?: string;
+    abbreviation?: string;
+  };
+}
+
+interface EspnEvent {
+  id?: string;
+  date?: string;
+  status?: {
+    type?: {
+      state?: string; // 'pre' | 'in' | 'post'
+      completed?: boolean;
+      shortDetail?: string;
+    };
+  };
+  competitions?: Array<{
+    competitors?: EspnCompetitor[];
+  }>;
+}
+
+const footballCache = new Map<string, { expiresAt: number; fixtures: unknown[] }>();
+
+async function fetchLeagueFixtures(leagueCode: string) {
+  const cached = footballCache.get(leagueCode);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.fixtures;
+  }
+
+  const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${encodeURIComponent(
+    leagueCode
+  )}/scoreboard?limit=25`;
+  const data = await fetchJsonWithTimeout<{ events?: EspnEvent[] }>(url, undefined, 6000);
+
+  const fixtures = (data.events || [])
+    .map((ev) => {
+      const comp = ev.competitions?.[0];
+      const competitors = comp?.competitors || [];
+      const home = competitors.find((c) => c.homeAway === 'home') || competitors[0];
+      const away = competitors.find((c) => c.homeAway === 'away') || competitors[1];
+      if (!home?.team?.displayName || !away?.team?.displayName) return null;
+
+      const state = ev.status?.type?.state || 'pre';
+      const completed = Boolean(ev.status?.type?.completed) || state === 'post';
+      const phase = completed ? 'resolved' : state === 'in' ? 'live' : 'upcoming';
+
+      const parseScore = (raw?: string): number | null => {
+        if (phase === 'upcoming' || raw === undefined || raw === '') return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      };
+
+      return {
+        id: String(ev.id || `${leagueCode}-${home.team.abbreviation}-${away.team.abbreviation}`),
+        leagueCode,
+        leagueName: ALLOWED_FOOTBALL_LEAGUES[leagueCode] || 'Football',
+        homeTeam: home.team.shortDisplayName || home.team.displayName,
+        awayTeam: away.team.shortDisplayName || away.team.displayName,
+        homeAbbr: home.team.abbreviation || home.team.displayName.slice(0, 3).toUpperCase(),
+        awayAbbr: away.team.abbreviation || away.team.displayName.slice(0, 3).toUpperCase(),
+        homeScore: parseScore(home.score),
+        awayScore: parseScore(away.score),
+        kickoffTime: ev.date ? new Date(ev.date).getTime() : Date.now(),
+        phase,
+        statusDetail: ev.status?.type?.shortDetail || (phase === 'upcoming' ? 'Scheduled' : phase),
+      };
+    })
+    .filter(Boolean);
+
+  footballCache.set(leagueCode, {
+    expiresAt: Date.now() + 60_000,
+    fixtures,
+  });
+
+  return fixtures;
+}
+
+app.get('/api/oracles/football', async (req, res) => {
+  const requested = typeof req.query.league === 'string' ? req.query.league.trim() : 'all';
+
+  if (requested !== 'all' && !ALLOWED_FOOTBALL_LEAGUES[requested]) {
+    return res.status(400).json({ error: `Unsupported league code: ${requested}` });
+  }
+
+  const leaguesToFetch =
+    requested === 'all' ? ['eng.1', 'uefa.champions', 'esp.1'] : [requested];
+
+  try {
+    const settled = await Promise.allSettled(leaguesToFetch.map((code) => fetchLeagueFixtures(code)));
+    const fixtures = settled.flatMap((result) =>
+      result.status === 'fulfilled' ? result.value : []
+    );
+
+    res.json({
+      source: 'ESPN Official Soccer Scoreboard Oracle',
+      fetchedAt: Date.now(),
+      fixtures,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unable to fetch football scoreboard';
+    res.status(502).json({ error: message });
+  }
+});
+
 let geminiClient: GoogleGenAI | null = null;
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;

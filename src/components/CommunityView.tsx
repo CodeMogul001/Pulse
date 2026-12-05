@@ -6,17 +6,19 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Trophy,
   Twitter,
   Zap,
 } from 'lucide-react';
 import { CommunityTradeModal } from './CommunityTradeModal';
 import { ConvictionDashboard } from './ConvictionDashboard';
+import { FootballSection } from './FootballSection';
 import { MarketCreatorModal } from './MarketCreatorModal';
 import { OracleResolutionModal } from './OracleResolutionModal';
 import { useCommunityMarkets } from '../hooks/useCommunityMarkets';
 import { calculateParticipationFeeSol } from '../lib/communityAmm';
 import { formatCents, formatCompactUsd, formatTimeRemaining } from '../lib/format';
-import { CommunityMarket, TranslatorMarketInput } from '../types/community';
+import { CommunityMarket, MarketDesign, TranslatorMarketInput } from '../types/community';
 import { Position } from '../types/trading';
 
 interface CommunityViewProps {
@@ -25,7 +27,13 @@ interface CommunityViewProps {
   onTranslate: (input: TranslatorMarketInput) => void;
 }
 
-type CommunitySubTab = 'all' | 'tweet' | 'short_price' | 'resolutions' | 'conviction';
+type CommunitySubTab =
+  | 'all'
+  | 'football'
+  | 'tweet'
+  | 'short_price'
+  | 'resolutions'
+  | 'conviction';
 
 export function CommunityView({
   solMarkPrice,
@@ -42,11 +50,13 @@ export function CommunityView({
     disputeResolution,
     attachVerifiedTweet,
     finalizeResolution,
+    syncFootballScore,
   } = useCommunityMarkets();
 
   const [subTab, setSubTab] = useState<CommunitySubTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [creatorOpen, setCreatorOpen] = useState(false);
+  const [creatorInitialDesign, setCreatorInitialDesign] = useState<MarketDesign>('binary');
   const [tradeTarget, setTradeTarget] = useState<{
     market: CommunityMarket;
     outcomeIndex: number;
@@ -64,7 +74,8 @@ export function CommunityView({
       return (
         m.question.toLowerCase().includes(q) ||
         m.resolutionCriteria.toLowerCase().includes(q) ||
-        (m.tweetCriteria?.handle.toLowerCase().includes(q) ?? false)
+        (m.tweetCriteria?.handle.toLowerCase().includes(q) ?? false) ||
+        (m.footballCriteria?.leagueName.toLowerCase().includes(q) ?? false)
       );
     });
 
@@ -95,7 +106,9 @@ export function CommunityView({
           ? `Tweet Activity · ${market.tweetCriteria?.handle || 'X'}`
           : market.design === 'short_price'
             ? `Price Sprint · ${market.priceCriteria?.assetSymbol || 'SOL'}`
-            : `Community ${market.design} Market`,
+            : market.design === 'football'
+              ? `Football · ${market.footballCriteria?.leagueName || 'Match Market'}`
+              : `Community ${market.design} Market`,
       outcomesSummary: market.outcomes
         .map((o) => `${o.label} ${Math.round(o.probability * 100)}%`)
         .join(' · '),
@@ -138,7 +151,10 @@ export function CommunityView({
 
           <button
             type="button"
-            onClick={() => setCreatorOpen(true)}
+            onClick={() => {
+              setCreatorInitialDesign(subTab === 'football' ? 'football' : 'binary');
+              setCreatorOpen(true);
+            }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 cursor-pointer"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
           >
@@ -160,6 +176,7 @@ export function CommunityView({
           {(
             [
               { id: 'all', label: 'All Markets' },
+              { id: 'football', label: 'Football' },
               { id: 'tweet', label: 'Tweet Markets' },
               { id: 'short_price', label: 'Price Sprints' },
               { id: 'resolutions', label: 'Resolutions' },
@@ -184,7 +201,7 @@ export function CommunityView({
           })}
         </div>
 
-        {subTab !== 'conviction' && (
+        {subTab !== 'conviction' && subTab !== 'football' && (
           <div
             className="flex items-center gap-2 rounded-[10px] px-3 py-2 w-full sm:w-64"
             style={{
@@ -197,7 +214,7 @@ export function CommunityView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search community or @handle..."
+              placeholder="Search community, football, @handle..."
               className="w-full bg-transparent text-xs focus:outline-none"
               style={{ color: 'var(--text-primary)' }}
             />
@@ -208,11 +225,24 @@ export function CommunityView({
       {/* Main Sub-Tab Body */}
       {subTab === 'conviction' ? (
         <ConvictionDashboard convictions={convictions} />
+      ) : subTab === 'football' ? (
+        <FootballSection
+          markets={markets}
+          onTrade={(market, outcomeIndex) => setTradeTarget({ market, outcomeIndex })}
+          onOpenOracle={(marketId) => setOracleMarketId(marketId)}
+          onTranslate={onTranslate}
+          onOpenCreatorWithFootball={() => {
+            setCreatorInitialDesign('football');
+            setCreatorOpen(true);
+          }}
+          onCreateQuickFixtureMarket={createMarket}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredMarkets.map((market) => {
             const isTweet = market.design === 'tweet';
             const isSprint = market.design === 'short_price';
+            const isFootball = market.design === 'football';
             const primaryProb = market.outcomes[0]?.probability ?? 0.5;
 
             return (
@@ -225,7 +255,15 @@ export function CommunityView({
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span
                       className="inline-flex items-center gap-1.5 font-semibold"
-                      style={{ color: isTweet ? 'var(--accent)' : isSprint ? 'var(--long)' : 'var(--text-secondary)' }}
+                      style={{
+                        color: isTweet
+                          ? 'var(--accent)'
+                          : isSprint
+                            ? 'var(--long)'
+                            : isFootball
+                              ? 'var(--accent)'
+                              : 'var(--text-secondary)',
+                      }}
                     >
                       {isTweet ? (
                         <>
@@ -236,6 +274,11 @@ export function CommunityView({
                         <>
                           <Zap className="w-3.5 h-3.5" />
                           <span>Price Sprint · {market.priceCriteria?.durationLabel || 'Short'}</span>
+                        </>
+                      ) : isFootball ? (
+                        <>
+                          <Trophy className="w-3.5 h-3.5" />
+                          <span>{market.footballCriteria?.leagueName || 'Football'}</span>
                         </>
                       ) : (
                         <>
@@ -328,7 +371,7 @@ export function CommunityView({
                 </div>
 
                 {/* Quick Outcome Buy Buttons */}
-                <div className="grid grid-cols-2 gap-2 mt-4">
+                <div className={`grid ${market.outcomes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-2 mt-4`}>
                   {market.outcomes.slice(0, 4).map((outcome, idx) => {
                     const isPositiveSlot = idx === 0;
                     const bg =
@@ -375,6 +418,7 @@ export function CommunityView({
       {/* Modals */}
       <MarketCreatorModal
         isOpen={creatorOpen}
+        initialDesign={creatorInitialDesign}
         solMarkPrice={solMarkPrice}
         onClose={() => setCreatorOpen(false)}
         onCreateMarket={createMarket}
@@ -395,6 +439,7 @@ export function CommunityView({
         onProposeResolution={proposeResolution}
         onDisputeResolution={disputeResolution}
         onAttachVerifiedTweet={attachVerifiedTweet}
+        onSyncFootballScore={syncFootballScore}
         onFinalizeResolution={finalizeResolution}
       />
     </div>

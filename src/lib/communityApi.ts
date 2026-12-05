@@ -1,4 +1,9 @@
-import { TranslatorAnalysis, TranslatorMarketInput } from '../types/community';
+import {
+  FootballFixture,
+  FootballLeagueCode,
+  TranslatorAnalysis,
+  TranslatorMarketInput,
+} from '../types/community';
 
 export interface OraclePriceQuote {
   asset: 'SOL' | 'BTC' | 'ETH';
@@ -16,6 +21,12 @@ export interface TweetVerificationResult {
   authorUrl: string;
   excerpt: string;
   tweetUrl: string;
+}
+
+export interface FootballOracleResponse {
+  source: string;
+  fetchedAt: number;
+  fixtures: FootballFixture[];
 }
 
 const PYTH_FEEDS: Record<'SOL' | 'BTC' | 'ETH', string> = {
@@ -52,6 +63,17 @@ export async function fetchOraclePrice(asset: 'SOL' | 'BTC' | 'ETH'): Promise<Or
     price,
     publishedAt: Date.now(),
   };
+}
+
+export async function fetchFootballFixtures(
+  league: FootballLeagueCode | 'all' = 'all'
+): Promise<FootballOracleResponse> {
+  const res = await fetch(`/api/oracles/football?league=${encodeURIComponent(league)}`);
+  const ct = res.headers.get('content-type') || '';
+  if (!res.ok || !ct.includes('application/json')) {
+    throw new Error(`Football scoreboard oracle unavailable (${res.status}).`);
+  }
+  return (await res.json()) as FootballOracleResponse;
 }
 
 export async function verifyPublicTweet(params: {

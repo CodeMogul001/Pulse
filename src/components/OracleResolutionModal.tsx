@@ -7,18 +7,21 @@ import {
   ExternalLink,
   RefreshCw,
   ShieldCheck,
+  Trophy,
   Twitter,
   X,
 } from 'lucide-react';
 import { usePulseWallet } from './SolanaWalletProvider';
 import {
+  fetchFootballFixtures,
   fetchOraclePrice,
   OraclePriceQuote,
   TweetVerificationResult,
   verifyPublicTweet,
 } from '../lib/communityApi';
+import { inferWinningOutcomeFromFixture } from '../lib/footballPresets';
 import { formatPrice, shortenAddress } from '../lib/format';
-import { CommunityMarket } from '../types/community';
+import { CommunityMarket, FootballFixture, FootballMatchPhase } from '../types/community';
 
 interface OracleResolutionModalProps {
   market: CommunityMarket | null;
@@ -26,6 +29,13 @@ interface OracleResolutionModalProps {
   onProposeResolution: (marketId: string, outcomeIndex: number) => void;
   onDisputeResolution: (marketId: string, challengerAddress: string, reason: string) => void;
   onAttachVerifiedTweet: (marketId: string, tweetUrl: string, summary: string) => void;
+  onSyncFootballScore?: (
+    marketId: string,
+    homeScore: number | null,
+    awayScore: number | null,
+    matchStatus: FootballMatchPhase,
+    statusDetail?: string
+  ) => void;
   onFinalizeResolution: (marketId: string, finalOutcomeIndex: number) => void;
 }
 
@@ -35,6 +45,7 @@ export function OracleResolutionModal({
   onProposeResolution,
   onDisputeResolution,
   onAttachVerifiedTweet,
+  onSyncFootballScore,
   onFinalizeResolution,
 }: OracleResolutionModalProps) {
   const { address, isConnected, openConnectModal } = usePulseWallet();
@@ -49,6 +60,10 @@ export function OracleResolutionModal({
   const [tweetResult, setTweetResult] = useState<TweetVerificationResult | null>(null);
   const [tweetError, setTweetError] = useState<string | null>(null);
 
+  const [loadingFootball, setLoadingFootball] = useState(false);
+  const [matchedFixture, setMatchedFixture] = useState<FootballFixture | null>(null);
+  const [footballError, setFootballError] = useState<string | null>(null);
+
   const [disputeReason, setDisputeReason] = useState('');
   const [nowMs, setNowMs] = useState(Date.now());
 
@@ -60,6 +75,8 @@ export function OracleResolutionModal({
     setTweetUrl(market.tweetCriteria?.verifiedTweetUrl ?? '');
     setTweetResult(null);
     setTweetError(null);
+    setMatchedFixture(null);
+    setFootballError(null);
     setDisputeReason('');
   }, [market]);
 
@@ -119,6 +136,57 @@ export function OracleResolutionModal({
       setTweetError(err instanceof Error ? err.message : 'Tweet verification failed.');
     } finally {
       setVerifyingTweet(false);
+    }
+  };
+
+  const handleCheckFootballOracle = async () => {
+    if (!market?.footballCriteria) return;
+    setLoadingFootball(true);
+    setFootballError(null);
+    try {
+      const resp = await fetchFootballFixtures(market.footballCriteria.leagueCode);
+      const fb = market.footballCriteria;
+      const found =
+        resp.fixtures.find((f) => fb.fixtureId && f.id === fb.fixtureId) ||
+        resp.fixtures.find(
+          (f) =>
+            f.homeTeam.toLowerCase().includes(fb.homeTeam.toLowerCase().slice(0, 5)) &&
+            f.awayTeam.toLowerCase().includes(fb.awayTeam.toLowerCase().slice(0, 5))
+        );
+
+      if (!found) {
+        setFootballError(
+          `Match not in current ${fb.leagueName} scoreboard window — use optimistic proposal or manual outcome selection below.`
+        );
+        return;
+      }
+
+      setMatchedFixture(found);
+      onSyncFootballScore?.(
+        market.id,
+        found.homeScore,
+        found.awayScore,
+        found.phase,
+        found.statusDetail
+      );
+
+      if (found.phase === 'resolved') {
+        const inferred = inferWinningOutcomeFromFixture({
+          marketType: fb.marketType,
+          outcomes: market.outcomes.map((o) => o.label),
+          fixture: found,
+          goalLine: fb.goalLine,
+        });
+        if (inferred !== null) {
+          setSelectedOutcome(inferred);
+        }
+      }
+    } catch (err) {
+      setFootballError(
+        err instanceof Error ? err.message : 'Unable to reach Sports Result Oracle.'
+      );
+    } finally {
+      setLoadingFootball(false);
     }
   };
 
@@ -363,6 +431,63 @@ export function OracleResolutionModal({
                   {tweetError && (
                     <p className="text-xs" style={{ color: 'var(--short)' }}>
                       {tweetError}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Sports Result Oracle (Football) */}
+              {market.footballCriteria && (
+                <div
+                  className="rounded-[10px] p-3.5 space-y-2.5"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        <Trophy className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                        <span>
+                          {market.footballCriteria.homeTeam} vs {market.footballCriteria.awayTeam}
+                        </span>
+                      </span>
+                      <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        {market.footballCriteria.leagueName} · {market.footballCriteria.statusDetail || 'Scheduled'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCheckFootballOracle}
+                      disabled={loadingFootball}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer shrink-0"
+                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingFootball ? 'animate-spin' : ''}`} />
+                      <span>Check Scoreboard</span>
+                    </button>
+                  </div>
+
+                  {matchedFixture && (
+                    <div
+                      className="flex items-center justify-between px-3 py-2 rounded-lg text-xs"
+                      style={{ backgroundColor: 'var(--bg-elevated)' }}
+                    >
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        {matchedFixture.homeTeam} vs {matchedFixture.awayTeam} ({matchedFixture.statusDetail})
+                      </span>
+                      <span className="font-mono font-semibold tabular-nums" style={{ color: 'var(--long)' }}>
+                        {matchedFixture.homeScore !== null && matchedFixture.awayScore !== null
+                          ? `${matchedFixture.homeScore} - ${matchedFixture.awayScore}`
+                          : 'Pre-Match'}
+                      </span>
+                    </div>
+                  )}
+
+                  {footballError && (
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {footballError}
                     </p>
                   )}
                 </div>

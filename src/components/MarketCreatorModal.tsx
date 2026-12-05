@@ -1,14 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, Clock, Coins, Plus, ShieldCheck, Trash2, Twitter, X } from 'lucide-react';
+import { AlertCircle, Clock, Coins, Plus, ShieldCheck, Trash2, Trophy, Twitter, X } from 'lucide-react';
 import { usePulseWallet } from './SolanaWalletProvider';
 import { CreateMarketInput } from '../hooks/useCommunityMarkets';
 import { calculateParticipationFeeSol } from '../lib/communityAmm';
+import {
+  buildFootballPreset,
+  FOOTBALL_LEAGUES,
+  FOOTBALL_MARKET_TYPES,
+  getLeagueName,
+} from '../lib/footballPresets';
 import { PYTH_SOLANA_FEEDS } from '../lib/pulseAnchorClient';
-import { CommunityMarket, MarketDesign, OracleKind } from '../types/community';
+import {
+  CommunityMarket,
+  FootballLeagueCode,
+  FootballMarketType,
+  MarketDesign,
+  OracleKind,
+} from '../types/community';
 
 interface MarketCreatorModalProps {
   isOpen: boolean;
+  initialDesign?: MarketDesign;
   solMarkPrice: number;
   onClose: () => void;
   onCreateMarket: (input: CreateMarketInput) => CommunityMarket;
@@ -16,8 +29,9 @@ interface MarketCreatorModalProps {
 
 const DESIGN_TABS: { id: MarketDesign; label: string; desc: string }[] = [
   { id: 'binary', label: 'Binary Yes/No', desc: 'Classic two-sided outcome market' },
-  { id: 'multi', label: 'Multi-Choice', desc: '2 to 6 competing outcomes via CPMM' },
-  { id: 'short_price', label: 'Price Sprint', desc: '5m–24h Pyth oracle crypto price market' },
+  { id: 'multi', label: 'Multi-Choice', desc: '2 to 6 outcomes via CPMM' },
+  { id: 'football', label: 'Football', desc: '1X2, BTTS, O/U, Score & Scorer' },
+  { id: 'short_price', label: 'Price Sprint', desc: '5m–24h Pyth price market' },
   { id: 'tweet', label: 'Tweet Market', desc: 'Resolves on X/Twitter activity' },
 ];
 
@@ -31,13 +45,14 @@ const DURATION_PRESETS = [
 
 export function MarketCreatorModal({
   isOpen,
+  initialDesign = 'binary',
   solMarkPrice,
   onClose,
   onCreateMarket,
 }: MarketCreatorModalProps) {
   const { address, isConnected, openConnectModal, connectDemoWallet } = usePulseWallet();
 
-  const [design, setDesign] = useState<MarketDesign>('binary');
+  const [design, setDesign] = useState<MarketDesign>(initialDesign);
   const [question, setQuestion] = useState('');
   const [resolutionCriteria, setResolutionCriteria] = useState('');
   const [multiOutcomes, setMultiOutcomes] = useState<string[]>(['Option A', 'Option B', 'Option C']);
@@ -57,17 +72,16 @@ export function MarketCreatorModal({
   const [minLikesStr, setMinLikesStr] = useState('1000');
   const [minRepostsStr, setMinRepostsStr] = useState('150');
 
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // Football market state
+  const [fbLeague, setFbLeague] = useState<FootballLeagueCode>('eng.1');
+  const [fbMarketType, setFbMarketType] = useState<FootballMarketType>('1x2');
+  const [fbHomeTeam, setFbHomeTeam] = useState('Arsenal');
+  const [fbAwayTeam, setFbAwayTeam] = useState('Chelsea');
+  const [fbGoalLine, setFbGoalLine] = useState('2.5');
+  const [fbPlayerName, setFbPlayerName] = useState('Bukayo Saka');
+  const [fbTournamentName, setFbTournamentName] = useState('UEFA Champions League');
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setErrorMsg(null);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSelectDesign = (next: MarketDesign) => {
     setDesign(next);
@@ -80,13 +94,46 @@ export function MarketCreatorModal({
       setOracleKind('tweet_oracle');
       setDurationIdx(3); // 24h default
       setChallengeWindowSec(1800);
+    } else if (next === 'football') {
+      setOracleKind('sports_oracle');
+      setDurationIdx(3);
+      setChallengeWindowSec(900);
     } else {
       setOracleKind('optimistic');
       setDurationIdx(3);
     }
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    handleSelectDesign(initialDesign);
+  }, [isOpen, initialDesign]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setErrorMsg(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   const feeInfo = useMemo(() => calculateParticipationFeeSol(solMarkPrice), [solMarkPrice]);
+
+  const footballPreset = useMemo(
+    () =>
+      buildFootballPreset({
+        marketType: fbMarketType,
+        homeTeam: fbHomeTeam,
+        awayTeam: fbAwayTeam,
+        leagueName: getLeagueName(fbLeague),
+        goalLine: Number(fbGoalLine) || 2.5,
+        playerName: fbPlayerName,
+        tournamentName: fbTournamentName,
+      }),
+    [fbMarketType, fbHomeTeam, fbAwayTeam, fbLeague, fbGoalLine, fbPlayerName, fbTournamentName]
+  );
 
   const effectiveQuestion = useMemo(() => {
     if (question.trim()) return question.trim();
@@ -98,8 +145,21 @@ export function MarketCreatorModal({
       const handle = tweetHandle.startsWith('@') ? tweetHandle : `@${tweetHandle}`;
       return `Will ${handle || '@account'} post about "${tweetPhrase || 'topic'}" within ${DURATION_PRESETS[durationIdx].label}?`;
     }
+    if (design === 'football') {
+      return footballPreset.question;
+    }
     return '';
-  }, [question, design, priceAsset, priceDirection, targetPriceStr, durationIdx, tweetHandle, tweetPhrase]);
+  }, [
+    question,
+    design,
+    priceAsset,
+    priceDirection,
+    targetPriceStr,
+    durationIdx,
+    tweetHandle,
+    tweetPhrase,
+    footballPreset,
+  ]);
 
   const handleAddOutcome = () => {
     if (multiOutcomes.length >= 6) return;
@@ -145,6 +205,8 @@ export function MarketCreatorModal({
         priceDirection === 'above' ? 'Above Target' : 'Below Target',
         priceDirection === 'above' ? 'Below Target' : 'Above Target',
       ];
+    } else if (design === 'football') {
+      outcomeLabels = footballPreset.outcomes;
     }
 
     let finalCriteria = resolutionCriteria.trim();
@@ -153,6 +215,8 @@ export function MarketCreatorModal({
         finalCriteria = `Settled automatically using ${oracleKind === 'switchboard' ? 'Switchboard' : 'Pyth'} ${priceAsset}/USD price oracle at expiry.`;
       } else if (design === 'tweet') {
         finalCriteria = `Resolves YES if ${tweetHandle} posts a public tweet mentioning "${tweetPhrase}" with >= ${minLikesStr || 0} likes before expiry.`;
+      } else if (design === 'football') {
+        finalCriteria = footballPreset.resolutionCriteria;
       } else {
         finalCriteria = 'Resolved via creator proposal followed by an open participant challenge window.';
       }
@@ -187,6 +251,26 @@ export function MarketCreatorModal({
               targetPhrase: tweetPhrase.trim(),
               minLikes: Math.max(0, Number(minLikesStr) || 0),
               minReposts: Math.max(0, Number(minRepostsStr) || 0),
+            }
+          : undefined,
+      footballCriteria:
+        design === 'football'
+          ? {
+              leagueCode: fbLeague,
+              leagueName: getLeagueName(fbLeague),
+              homeTeam: fbHomeTeam.trim() || 'Home FC',
+              awayTeam: fbAwayTeam.trim() || 'Away FC',
+              kickoffTime: Date.now() + duration.ms,
+              marketType: fbMarketType,
+              goalLine: fbMarketType === 'over_under' ? Number(fbGoalLine) || 2.5 : undefined,
+              playerName: fbMarketType === 'player_to_score' ? fbPlayerName.trim() : undefined,
+              tournamentName:
+                fbMarketType === 'tournament_winner' ? fbTournamentName.trim() : undefined,
+              matchStatus: 'upcoming',
+              homeScore: null,
+              awayScore: null,
+              statusDetail: 'Upcoming',
+              isCurated: false,
             }
           : undefined,
     });
@@ -254,7 +338,7 @@ export function MarketCreatorModal({
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               {/* Market Design Selector */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {DESIGN_TABS.map((tab) => {
                   const active = design === tab.id;
                   return (
@@ -262,7 +346,7 @@ export function MarketCreatorModal({
                       key={tab.id}
                       type="button"
                       onClick={() => handleSelectDesign(tab.id)}
-                      className="text-left p-3 rounded-[10px] transition-colors cursor-pointer"
+                      className="text-left p-2.5 rounded-[10px] transition-colors cursor-pointer"
                       style={{
                         backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
                         border: active
@@ -275,7 +359,8 @@ export function MarketCreatorModal({
                         style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
                       >
                         {tab.id === 'tweet' && <Twitter className="w-3.5 h-3.5 shrink-0" />}
-                        <span>{tab.label}</span>
+                        {tab.id === 'football' && <Trophy className="w-3.5 h-3.5 shrink-0" />}
+                        <span className="truncate">{tab.label}</span>
                       </div>
                       <div className="text-[11px] mt-1 line-clamp-2" style={{ color: 'var(--text-muted)' }}>
                         {tab.desc}
@@ -432,6 +517,160 @@ export function MarketCreatorModal({
                 </div>
               )}
 
+              {/* Football Market Config */}
+              {design === 'football' && (
+                <div
+                  className="space-y-3 p-3.5 rounded-[10px]"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium mb-1" style={{ color: 'var(--text-muted)' }}>
+                        Competition / League
+                      </label>
+                      <select
+                        value={fbLeague}
+                        onChange={(e) => setFbLeague(e.target.value as FootballLeagueCode)}
+                        className="w-full px-3 py-2 rounded-lg text-xs font-semibold focus:outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          border: '1px solid var(--border-strong)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        {FOOTBALL_LEAGUES.map((l) => (
+                          <option key={l.code} value={l.code}>
+                            {l.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium mb-1" style={{ color: 'var(--text-muted)' }}>
+                        Football Market Type
+                      </label>
+                      <select
+                        value={fbMarketType}
+                        onChange={(e) => setFbMarketType(e.target.value as FootballMarketType)}
+                        className="w-full px-3 py-2 rounded-lg text-xs font-semibold focus:outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          border: '1px solid var(--border-strong)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        {FOOTBALL_MARKET_TYPES.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {fbMarketType !== 'tournament_winner' ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-medium mb-1" style={{ color: 'var(--text-muted)' }}>
+                          Home Team
+                        </label>
+                        <input
+                          type="text"
+                          value={fbHomeTeam}
+                          onChange={(e) => setFbHomeTeam(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg text-xs font-medium focus:outline-none"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            border: '1px solid var(--border-strong)',
+                            color: 'var(--text-primary)',
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium mb-1" style={{ color: 'var(--text-muted)' }}>
+                          Away Team
+                        </label>
+                        <input
+                          type="text"
+                          value={fbAwayTeam}
+                          onChange={(e) => setFbAwayTeam(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg text-xs font-medium focus:outline-none"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            border: '1px solid var(--border-strong)',
+                            color: 'var(--text-primary)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-[11px] font-medium mb-1" style={{ color: 'var(--text-muted)' }}>
+                        Tournament Name
+                      </label>
+                      <input
+                        type="text"
+                        value={fbTournamentName}
+                        onChange={(e) => setFbTournamentName(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg text-xs font-medium focus:outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          border: '1px solid var(--border-strong)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {fbMarketType === 'over_under' && (
+                    <div>
+                      <label className="block text-[11px] font-medium mb-1" style={{ color: 'var(--text-muted)' }}>
+                        Goal Line (e.g. 1.5, 2.5, 3.5)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        value={fbGoalLine}
+                        onChange={(e) => setFbGoalLine(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg text-xs font-mono focus:outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          border: '1px solid var(--border-strong)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {fbMarketType === 'player_to_score' && (
+                    <div>
+                      <label className="block text-[11px] font-medium mb-1" style={{ color: 'var(--text-muted)' }}>
+                        Player Name
+                      </label>
+                      <input
+                        type="text"
+                        value={fbPlayerName}
+                        onChange={(e) => setFbPlayerName(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg text-xs font-medium focus:outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          border: '1px solid var(--border-strong)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Outcomes: {footballPreset.outcomes.join(' · ')}
+                  </div>
+                </div>
+              )}
+
               {/* Question */}
               <div>
                 <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
@@ -442,7 +681,7 @@ export function MarketCreatorModal({
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   placeholder={
-                    design === 'short_price' || design === 'tweet'
+                    design === 'short_price' || design === 'tweet' || design === 'football'
                       ? effectiveQuestion
                       : 'e.g. Will Phoenix daily perp volume surpass $500M this month?'
                   }
@@ -560,6 +799,7 @@ export function MarketCreatorModal({
                     }}
                   >
                     <option value="optimistic">Optimistic + Challenge</option>
+                    <option value="sports_oracle">Sports Result Oracle</option>
                     <option value="pyth">Pyth Price Feed</option>
                     <option value="switchboard">Switchboard Spot</option>
                     <option value="tweet_oracle">Tweet Activity Oracle</option>
