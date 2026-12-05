@@ -104,7 +104,7 @@ export function PnlCardOverlay({
             {(() => {
               const { pnlUsd, roiPct } = computePositionPnl(position);
               const isPositive = pnlUsd >= 0;
-              const isBullish = position.side === 'LONG' || position.side === 'YES';
+              const isBullish = position.side !== 'SHORT' && position.side !== 'NO';
               const pnlColor = isPositive ? 'var(--long)' : 'var(--short)';
               const glowColor = isPositive ? 'var(--long-soft)' : 'var(--short-soft)';
 
@@ -124,7 +124,13 @@ export function PnlCardOverlay({
                         <div className="flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                           <span>Pulse</span>
                           <span aria-hidden="true">·</span>
-                          <span>{position.kind === 'perp' ? 'Phoenix Perps' : 'Jupiter Predict'}</span>
+                          <span>
+                            {position.kind === 'perp'
+                              ? 'Phoenix Perps'
+                              : position.kind === 'community'
+                                ? 'Community Market'
+                                : 'Jupiter Predict'}
+                          </span>
                         </div>
                         <h2
                           className="text-xl font-semibold mt-1 tracking-tight"

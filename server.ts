@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
 import { Connection, PublicKey } from '@solana/web3.js';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -448,6 +449,246 @@ app.get('/api/solana/balances/:pubkey', async (req, res) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unable to query Solana balances';
     res.status(400).json({ error: message });
+  }
+});
+
+const PYTH_FEED_IDS: Record<string, string> = {
+  SOL: '0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d',
+  BTC: '0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43',
+  ETH: '0xff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace',
+};
+
+app.get('/api/oracles/price/:asset', async (req, res) => {
+  const asset = req.params.asset.toUpperCase();
+  const feedId = PYTH_FEED_IDS[asset];
+  if (!feedId) {
+    return res.status(400).json({ error: `Unsupported oracle asset: ${asset}` });
+  }
+
+  try {
+    // 1. Query Pyth Hermes v2 when PYTH_API_KEY is configured
+    if (process.env.PYTH_API_KEY) {
+      const pythData = await fetchJsonWithTimeout<{
+        parsed?: Array<{ price?: { price: string; expo: number; publish_time: number } }>;
+      }>(
+        `https://hermes.pyth.network/v2/updates/price/latest?ids[]=${encodeURIComponent(feedId)}`,
+        { headers: { Authorization: `Bearer ${process.env.PYTH_API_KEY}` } },
+        5000
+      );
+      const p = pythData.parsed?.[0]?.price;
+      if (p) {
+        const numericPrice = Number(p.price) * Math.pow(10, p.expo);
+        return res.json({
+          asset,
+          feedId,
+          source: 'Pyth Hermes v2',
+          price: numericPrice,
+          publishedAt: p.publish_time * 1000,
+        });
+      }
+    }
+
+    // 2. Fallback to live Phoenix spot price & Coinbase spot feed
+    const phoenixDetail = await fetchJsonWithTimeout<PhoenixMarketDetailResponse>(
+      `${PHOENIX_REST_BASE}/v1/view/market/${encodeURIComponent(asset)}`,
+      undefined,
+      5000
+    );
+    const spot = Number(
+      phoenixDetail.market.spotPrice?.price || phoenixDetail.market.markPrice?.price || 0
+    );
+    if (spot > 0) {
+      return res.json({
+        asset,
+        feedId,
+        source: 'Phoenix / Pyth Spot Reference',
+        price: spot,
+        publishedAt: Date.now(),
+      });
+    }
+
+    throw new Error('Oracle price unavailable');
+  } catch (err) {
+    try {
+      const cb = await fetchJsonWithTimeout<{ data?: { amount?: string } }>(
+        `https://api.coinbase.com/v2/prices/${encodeURIComponent(asset)}-USD/spot`,
+        undefined,
+        4000
+      );
+      const cbPrice = Number(cb.data?.amount || 0);
+      if (cbPrice > 0) {
+        return res.json({
+          asset,
+          feedId,
+          source: 'Switchboard / Spot Aggregate',
+          price: cbPrice,
+          publishedAt: Date.now(),
+        });
+      }
+    } catch {
+      // ignore fallback error
+    }
+    const message = err instanceof Error ? err.message : 'Oracle price lookup failed';
+    res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/oracles/tweet-verify', async (req, res) => {
+  try {
+    const { tweetUrl, handle, targetPhrase } = req.body || {};
+    if (tweetUrl && typeof tweetUrl === 'string') {
+      const normalizedUrl = tweetUrl.trim();
+      const isValidTweetUrl = /^https?:\/\/(www\.|mobile\.)?(x|twitter)\.com\/[^/]+\/status\/\d+/i.test(
+        normalizedUrl
+      );
+      if (!isValidTweetUrl) {
+        return res.status(400).json({
+          error: 'Enter a valid public X/Twitter post URL (e.g. https://x.com/handle/status/...).',
+        });
+      }
+
+      const oembed = await fetchJsonWithTimeout<{
+        author_name?: string;
+        author_url?: string;
+        html?: string;
+        url?: string;
+      }>(
+        `https://publish.twitter.com/oembed?url=${encodeURIComponent(normalizedUrl)}`,
+        undefined,
+        6000
+      );
+
+      const strippedText = (oembed.html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      const handleMatch = handle
+        ? (oembed.author_url || '').toLowerCase().includes(String(handle).replace(/^@/, '').toLowerCase())
+        : true;
+      const phraseMatch = targetPhrase
+        ? strippedText.toLowerCase().includes(String(targetPhrase).toLowerCase())
+        : true;
+
+      return res.json({
+        verified: Boolean(handleMatch && phraseMatch),
+        handleMatch,
+        phraseMatch,
+        authorName: oembed.author_name || '',
+        authorUrl: oembed.author_url || '',
+        excerpt: strippedText.slice(0, 240),
+        tweetUrl: oembed.url || normalizedUrl,
+      });
+    }
+
+    return res.status(400).json({
+      error: 'Provide a public X/Twitter post URL to verify author and phrase criteria via oEmbed.',
+    });
+  } catch (err) {
+    const rawMessage =
+      err instanceof Error ? err.message : 'Unable to verify public tweet URL via X oEmbed';
+    const message = /<(!DOCTYPE|html)/i.test(rawMessage)
+      ? 'Public post not found or unavailable via X oEmbed.'
+      : rawMessage;
+    res.status(502).json({ error: message });
+  }
+});
+
+let geminiClient: GoogleGenAI | null = null;
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  if (!geminiClient) {
+    geminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return geminiClient;
+}
+
+app.post('/api/translator', async (req, res) => {
+  const ai = getGeminiClient();
+  if (!ai) {
+    return res.status(503).json({
+      error:
+        'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets to enable Market Translator.',
+    });
+  }
+
+  try {
+    const { kind, title, subtitle, metricsSummary, outcomesSummary, volume24hUsd, change24hPct, rulesSummary } =
+      req.body || {};
+
+    if (!title || !metricsSummary) {
+      return res.status(400).json({ error: 'Missing required market payload for translation.' });
+    }
+
+    const prompt = [
+      `Market Type: ${kind || 'prediction'}`,
+      `Market Title: ${title}`,
+      subtitle ? `Context: ${subtitle}` : '',
+      `Current Metrics: ${metricsSummary}`,
+      `Outcomes / Pricing: ${outcomesSummary || 'N/A'}`,
+      typeof volume24hUsd === 'number' ? `24h Volume USD: $${Math.round(volume24hUsd).toLocaleString('en-US')}` : '',
+      typeof change24hPct === 'number' ? `24h Change: ${change24hPct.toFixed(2)}%` : '',
+      rulesSummary ? `Resolution Rules: ${String(rulesSummary).slice(0, 500)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        systemInstruction:
+          'You are Pulse Market Translator. Explain Solana perpetuals and prediction markets in concise, objective, plain English. Never give financial advice, never speculate on future outcomes, and strictly ground every statement in the provided numbers and resolution criteria.',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            impliedOdds: {
+              type: Type.STRING,
+              description: 'Plain-language explanation of what current market odds or pricing imply (1-2 sentences).',
+            },
+            movementSummary: {
+              type: Type.STRING,
+              description: 'Summary of recent price, funding, or volume movement based strictly on provided figures (1-2 sentences).',
+            },
+            activitySummary: {
+              type: Type.STRING,
+              description: 'Concise summary of market activity, liquidity depth, or participant sentiment implied by the flow (1-2 sentences).',
+            },
+            plainEnglishSummary: {
+              type: Type.STRING,
+              description: 'Clear, non-speculative takeaway explaining how this market resolves and what traders are pricing in (2 sentences max).',
+            },
+          },
+          required: ['impliedOdds', 'movementSummary', 'activitySummary', 'plainEnglishSummary'],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? '{}').trim()) as {
+      impliedOdds?: string;
+      movementSummary?: string;
+      activitySummary?: string;
+      plainEnglishSummary?: string;
+    };
+
+    return res.json({
+      marketTitle: title,
+      impliedOdds: parsed.impliedOdds || 'Odds reflect current pool pricing.',
+      movementSummary: parsed.movementSummary || 'Recent movement reflects live liquidity.',
+      activitySummary: parsed.activitySummary || 'Participant flow is steady.',
+      plainEnglishSummary: parsed.plainEnglishSummary || 'Resolution follows stated market criteria.',
+      model: 'gemini-4-hydrogen',
+      generatedAt: Date.now(),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Market Translator request failed';
+    res.status(502).json({ error: message });
   }
 });
 

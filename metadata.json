@@ -2,5 +2,5 @@
   "name": "Pulse",
   "description": "A clean, discovery-first Solana trading terminal for Phoenix perpetual futures and Jupiter prediction markets.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

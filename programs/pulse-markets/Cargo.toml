@@ -1,0 +1,19 @@
+[package]
+name = "pulse-markets"
+version = "0.1.0"
+description = "Non-custodial Solana Anchor program for Pulse community prediction markets, 80/20 SOL fee splitting, CPMM AMM pools, optimistic disputes, and Proof of Conviction."
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "pulse_markets"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-args = []
+idl-build = ["anchor-lang/idl-build"]
+
+[dependencies]
+anchor-lang = "0.30.1"

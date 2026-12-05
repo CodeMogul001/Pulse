@@ -9,6 +9,8 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
+import { CommunityView } from './components/CommunityView';
+import { MarketTranslatorDrawer } from './components/MarketTranslatorDrawer';
 import { PerpCard } from './components/PerpCard';
 import { PnlCardOverlay } from './components/PnlCardOverlay';
 import { PredictionCard } from './components/PredictionCard';
@@ -18,8 +20,9 @@ import { ActiveTab, TopBar } from './components/TopBar';
 import { TradeModal } from './components/TradeModal';
 import { WalletSection } from './components/WalletSection';
 import { useMarketData } from './hooks/useMarketData';
-import { computePositionPnl, formatSignedUsd } from './lib/format';
+import { computePositionPnl, formatPrice, formatSignedUsd } from './lib/format';
 import { applyTheme } from './lib/themes';
+import { TranslatorMarketInput } from './types/community';
 import { PerpMarket, Position, PredictionMarket, ThemeId, TradeIntent } from './types/trading';
 
 const STORAGE_THEME_KEY = 'pulse_theme_v1';
@@ -105,6 +108,7 @@ function PulseTerminalContent() {
   const [tradeIntent, setTradeIntent] = useState<TradeIntent | null>(null);
   const [activePnlId, setActivePnlId] = useState<string | null>(null);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [translatorTarget, setTranslatorTarget] = useState<TranslatorMarketInput | null>(null);
 
   useEffect(() => {
     try {
@@ -231,6 +235,42 @@ function PulseTerminalContent() {
     setActivePnlId(newPos.id);
   }, []);
 
+  const handleTranslatePerp = useCallback((market: PerpMarket) => {
+    setTranslatorTarget({
+      kind: 'perp',
+      title: `${market.symbol}-PERP (${market.name})`,
+      subtitle: 'Phoenix CLOB Perpetual',
+      outcomesSummary: `Mark ${formatPrice(market.markPrice)} · Best Bid ${formatPrice(
+        market.bestBid
+      )} / Best Ask ${formatPrice(market.bestAsk)}`,
+      metricsSummary: `Max ${market.maxLeverage}x · OI $${Math.round(
+        market.openInterestUsd
+      ).toLocaleString('en-US')} · 8h Funding ${market.fundingRate8hPct.toFixed(4)}%`,
+      volume24hUsd: market.openInterestUsd,
+      change24hPct: market.change24hPct,
+    });
+  }, []);
+
+  const handleTranslatePrediction = useCallback((market: PredictionMarket) => {
+    setTranslatorTarget({
+      kind: 'prediction',
+      title: market.eventTitle,
+      subtitle:
+        market.marketTitle &&
+        market.marketTitle.toLowerCase() !== market.eventTitle.toLowerCase()
+          ? market.marketTitle
+          : `${market.category} · Jupiter Predict`,
+      outcomesSummary: `Yes ${Math.round(market.yesPrice * 100)}¢ (${market.yesPct.toFixed(
+        0
+      )}%) · No ${Math.round(market.noPrice * 100)}¢ (${market.noPct.toFixed(0)}%)`,
+      metricsSummary: `24h Vol $${Math.round(market.volume24hUsd).toLocaleString(
+        'en-US'
+      )} · Total Vol $${Math.round(market.totalVolumeUsd).toLocaleString('en-US')}`,
+      volume24hUsd: market.volume24hUsd,
+      rulesSummary: market.rulesPrimary,
+    });
+  }, []);
+
   const handleClosePosition = useCallback(
     (positionId: string) => {
       setPositions((prev) => {
@@ -313,7 +353,12 @@ function PulseTerminalContent() {
             </div>
           ) : (
             list.map((market) => (
-              <PerpCard key={market.symbol} market={market} onTrade={handleOpenPerpTrade} />
+              <PerpCard
+                key={market.symbol}
+                market={market}
+                onTrade={handleOpenPerpTrade}
+                onTranslate={handleTranslatePerp}
+              />
             ))
           )}
         </div>
@@ -382,6 +427,7 @@ function PulseTerminalContent() {
                 key={market.id}
                 market={market}
                 onTrade={handleOpenPredictionTrade}
+                onTranslate={handleTranslatePrediction}
               />
             ))
           )}
@@ -484,6 +530,12 @@ function PulseTerminalContent() {
             </div>
             <WalletSection solMarkPrice={solMarkPrice} />
           </div>
+        ) : activeTab === 'community' ? (
+          <CommunityView
+            solMarkPrice={solMarkPrice}
+            onPositionOpened={handlePositionOpened}
+            onTranslate={setTranslatorTarget}
+          />
         ) : (
           <>
             {/* Discovery Toolbar */}
@@ -602,6 +654,12 @@ function PulseTerminalContent() {
         position={activePnlPosition}
         onDismiss={() => setActivePnlId(null)}
         onClosePosition={handleClosePosition}
+      />
+
+      {/* Gemini Market Translator Drawer */}
+      <MarketTranslatorDrawer
+        target={translatorTarget}
+        onClose={() => setTranslatorTarget(null)}
       />
 
       {/* Quick Wallet Modal */}

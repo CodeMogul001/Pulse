@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Sparkles } from 'lucide-react';
 import { formatCompactUsd, formatPrice, formatSignedPct } from '../lib/format';
 import { PerpMarket, PerpSide } from '../types/trading';
 
 interface PerpCardProps {
   market: PerpMarket;
   onTrade: (market: PerpMarket, side: PerpSide) => void;
+  onTranslate?: (market: PerpMarket) => void;
 }
 
-export function PerpCard({ market, onTrade }: PerpCardProps) {
+export function PerpCard({ market, onTrade, onTranslate }: PerpCardProps) {
   const [imgError, setImgError] = useState(false);
   const changePositive = (market.change24hPct ?? 0) >= 0;
   const fundingPositive = market.fundingRate8hPct >= 0;
@@ -105,11 +106,11 @@ export function PerpCard({ market, onTrade }: PerpCardProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 mt-4" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center gap-2 mt-4" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           onClick={() => onTrade(market, 'LONG')}
-          className="py-2 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity duration-150 hover:opacity-90 cursor-pointer"
+          className="flex-1 py-2 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity duration-150 hover:opacity-90 cursor-pointer"
           style={{
             backgroundColor: 'var(--long-soft)',
             color: 'var(--long)',
@@ -120,7 +121,7 @@ export function PerpCard({ market, onTrade }: PerpCardProps) {
         <button
           type="button"
           onClick={() => onTrade(market, 'SHORT')}
-          className="py-2 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity duration-150 hover:opacity-90 cursor-pointer"
+          className="flex-1 py-2 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity duration-150 hover:opacity-90 cursor-pointer"
           style={{
             backgroundColor: 'var(--short-soft)',
             color: 'var(--short)',
@@ -128,6 +129,22 @@ export function PerpCard({ market, onTrade }: PerpCardProps) {
         >
           Short
         </button>
+        {onTranslate && (
+          <button
+            type="button"
+            onClick={() => onTranslate(market)}
+            aria-label={`Explain ${market.symbol}-PERP market`}
+            title="Market Translator"
+            className="p-2 rounded-lg shrink-0 transition-colors duration-150 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              border: '1px solid var(--border-hairline)',
+              color: 'var(--accent)',
+            }}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );

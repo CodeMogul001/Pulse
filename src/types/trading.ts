@@ -55,10 +55,10 @@ export interface PredictionMarket {
   imageUrl: string | null;
 }
 
-export type PositionKind = 'perp' | 'prediction';
+export type PositionKind = 'perp' | 'prediction' | 'community';
 export type PerpSide = 'LONG' | 'SHORT';
 export type PredictionSide = 'YES' | 'NO';
-export type PositionSide = PerpSide | PredictionSide;
+export type PositionSide = PerpSide | PredictionSide | (string & {});
 
 export interface Position {
   id: string;
@@ -67,6 +67,7 @@ export interface Position {
   marketName: string;
   subtitle: string;
   side: PositionSide;
+  outcomeIndex?: number;
   collateralUsd: number;
   leverage: number;
   notionalUsd: number;

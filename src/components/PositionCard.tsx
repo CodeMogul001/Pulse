@@ -22,7 +22,7 @@ export function PositionCard({
 }: PositionCardProps) {
   const { pnlUsd, roiPct } = computePositionPnl(position);
   const isPositive = pnlUsd >= 0;
-  const isBullishSide = position.side === 'LONG' || position.side === 'YES';
+  const isBullishSide = position.side !== 'SHORT' && position.side !== 'NO';
 
   return (
     <div

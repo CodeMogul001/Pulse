@@ -6,7 +6,7 @@ import { shortenAddress } from '../lib/format';
 import { THEME_PRESETS } from '../lib/themes';
 import { ThemeId } from '../types/trading';
 
-export type ActiveTab = 'pulse' | 'perps' | 'predictions' | 'wallet';
+export type ActiveTab = 'pulse' | 'perps' | 'predictions' | 'community' | 'wallet';
 
 interface TopBarProps {
   activeTab: ActiveTab;
@@ -22,6 +22,7 @@ const NAV_ITEMS: { id: ActiveTab; label: string }[] = [
   { id: 'pulse', label: 'Pulse' },
   { id: 'perps', label: 'Perps' },
   { id: 'predictions', label: 'Predictions' },
+  { id: 'community', label: 'Community' },
   { id: 'wallet', label: 'Wallet' },
 ];
 

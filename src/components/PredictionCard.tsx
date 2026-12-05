@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { formatCents, formatCompactUsd, formatTimeRemaining } from '../lib/format';
 import { PredictionMarket, PredictionSide } from '../types/trading';
 
 interface PredictionCardProps {
   market: PredictionMarket;
   onTrade: (market: PredictionMarket, side: PredictionSide) => void;
+  onTranslate?: (market: PredictionMarket) => void;
 }
 
-export function PredictionCard({ market, onTrade }: PredictionCardProps) {
+export function PredictionCard({ market, onTrade, onTranslate }: PredictionCardProps) {
   const [imgError, setImgError] = useState(false);
 
   const showOutcomeSubtitle =
@@ -89,11 +91,11 @@ export function PredictionCard({ market, onTrade }: PredictionCardProps) {
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2 mt-3" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center gap-2 mt-3" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           onClick={() => onTrade(market, 'YES')}
-          className="flex items-center justify-between py-2 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity duration-150 hover:opacity-90 cursor-pointer"
+          className="flex-1 flex items-center justify-between py-2 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity duration-150 hover:opacity-90 cursor-pointer"
           style={{
             backgroundColor: 'var(--long-soft)',
             color: 'var(--long)',
@@ -105,7 +107,7 @@ export function PredictionCard({ market, onTrade }: PredictionCardProps) {
         <button
           type="button"
           onClick={() => onTrade(market, 'NO')}
-          className="flex items-center justify-between py-2 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity duration-150 hover:opacity-90 cursor-pointer"
+          className="flex-1 flex items-center justify-between py-2 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity duration-150 hover:opacity-90 cursor-pointer"
           style={{
             backgroundColor: 'var(--short-soft)',
             color: 'var(--short)',
@@ -114,6 +116,22 @@ export function PredictionCard({ market, onTrade }: PredictionCardProps) {
           <span>No</span>
           <span className="tabular-nums">{formatCents(market.noPrice)}</span>
         </button>
+        {onTranslate && (
+          <button
+            type="button"
+            onClick={() => onTranslate(market)}
+            aria-label={`Explain ${market.eventTitle}`}
+            title="Market Translator"
+            className="p-2 rounded-lg shrink-0 transition-colors duration-150 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              border: '1px solid var(--border-hairline)',
+              color: 'var(--accent)',
+            }}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );
