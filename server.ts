@@ -179,17 +179,22 @@ app.get('/api/perps', async (_req, res) => {
       .sort((a, b) => Number(b.openInterest?.ui || 0) - Number(a.openInterest?.ui || 0))
       .slice(0, Math.max(0, 24 - selected.length));
 
-    const targets = [...selected, ...remaining];
+    const targets = [...selected, ...remaining].slice(0, 16);
 
-    const details = await Promise.allSettled(
-      targets.map((m) =>
-        fetchJsonWithTimeout<PhoenixMarketDetailResponse>(
-          `${PHOENIX_REST_BASE}/v1/view/market/${encodeURIComponent(m.symbol)}`,
-          undefined,
-          6000
+    const details: PromiseSettledResult<PhoenixMarketDetailResponse>[] = [];
+    for (let i = 0; i < targets.length; i += 4) {
+      const chunk = targets.slice(i, i + 4);
+      const chunkRes = await Promise.allSettled(
+        chunk.map((m) =>
+          fetchJsonWithTimeout<PhoenixMarketDetailResponse>(
+            `${PHOENIX_REST_BASE}/v1/view/market/${encodeURIComponent(m.symbol)}`,
+            undefined,
+            6000
+          )
         )
-      )
-    );
+      );
+      details.push(...chunkRes);
+    }
 
     const perps = details
       .filter((r): r is PromiseFulfilledResult<PhoenixMarketDetailResponse> => r.status === 'fulfilled')
@@ -240,9 +245,12 @@ app.get('/api/perps', async (_req, res) => {
       markets: perps,
     };
 
-    perpsCache = { data: payload, expiresAt: Date.now() + 8_000 };
+    perpsCache = { data: payload, expiresAt: Date.now() + 20_000 };
     res.json(payload);
   } catch (err) {
+    if (perpsCache?.data) {
+      return res.json(perpsCache.data);
+    }
     const message = err instanceof Error ? err.message : 'Failed to load Phoenix markets';
     res.status(502).json({ error: message });
   }

@@ -4,6 +4,7 @@ import { WalletModalProvider, useWalletModal } from '@solana/wallet-adapter-reac
 import { PhantomWalletAdapter } from '@solana/wallet-adapter-phantom';
 import { SolflareWalletAdapter } from '@solana/wallet-adapter-solflare';
 import { clusterApiUrl } from '@solana/web3.js';
+import { fetchSolanaBalances } from '../lib/marketApi';
 import { WalletBalances } from '../types/trading';
 
 const STORAGE_BALANCES_KEY = 'pulse_terminal_balances_v1';
@@ -90,15 +91,12 @@ function PulseWalletStateBridge({ children }: { children: React.ReactNode }) {
     if (!realAddress) return;
     setIsRefreshingBalances(true);
     try {
-      const res = await fetch(`/api/solana/balances/${encodeURIComponent(realAddress)}`);
-      if (res.ok) {
-        const data = (await res.json()) as { sol: number; usdc: number };
-        setBalances((prev) => ({
-          ...prev,
-          onChainSol: Number.isFinite(data.sol) ? data.sol : prev.onChainSol,
-          onChainUsdc: Number.isFinite(data.usdc) ? data.usdc : prev.onChainUsdc,
-        }));
-      }
+      const data = await fetchSolanaBalances(realAddress);
+      setBalances((prev) => ({
+        ...prev,
+        onChainSol: Number.isFinite(data.sol) ? data.sol : prev.onChainSol,
+        onChainUsdc: Number.isFinite(data.usdc) ? data.usdc : prev.onChainUsdc,
+      }));
     } catch {
       // keep previous balances
     } finally {

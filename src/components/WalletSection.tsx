@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { usePulseWallet } from './SolanaWalletProvider';
 import { shortenAddress } from '../lib/format';
+import { fetchJupiterQuote } from '../lib/marketApi';
 import { JupiterQuoteResponse } from '../types/trading';
 
 const SOL_MINT = 'So11111111111111111111111111111111111111112';
@@ -78,11 +79,12 @@ export function WalletSection({ solMarkPrice = 60, compact = false, onClose }: W
         const rawAmount = Math.floor(swapAmount * decimals);
         if (rawAmount <= 0) return;
 
-        const res = await fetch(
-          `/api/jupiter/quote?inputMint=${inputMint}&outputMint=${outputMint}&amount=${rawAmount}&slippageBps=50`
-        );
-        if (!res.ok) throw new Error('Jupiter quote unavailable');
-        const data = (await res.json()) as JupiterQuoteResponse;
+        const data = await fetchJupiterQuote({
+          inputMint,
+          outputMint,
+          amount: rawAmount,
+          slippageBps: 50,
+        });
         if (!cancelled) setQuote(data);
       } catch (err) {
         if (!cancelled) {

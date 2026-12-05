@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchPerpsMarkets, fetchPredictionMarkets } from '../lib/marketApi';
 import { PerpMarket, PredictionMarket } from '../types/trading';
 
 export type WsConnectionStatus = 'connecting' | 'live' | 'reconnecting';
@@ -20,29 +21,23 @@ export function useMarketData(trackedSymbols: string[] = []) {
 
   const fetchPerps = useCallback(async () => {
     try {
-      const res = await fetch('/api/perps');
-      if (!res.ok) throw new Error(`Phoenix API status ${res.status}`);
-      const data = (await res.json()) as { markets?: PerpMarket[]; error?: string };
-      if (data.error) throw new Error(data.error);
-      if (Array.isArray(data.markets)) {
-        setPerps((prev) => {
-          // Preserve fresher WS prices if already streaming
-          const prevMap = new Map(prev.map((m) => [m.symbol, m]));
-          return data.markets!.map((m) => {
-            const existing = prevMap.get(m.symbol);
-            if (existing && existing.midPrice > 0) {
-              return {
-                ...m,
-                bids: existing.bids.length ? existing.bids : m.bids,
-                asks: existing.asks.length ? existing.asks : m.asks,
-              };
-            }
-            return m;
-          });
+      const markets = await fetchPerpsMarkets();
+      setPerps((prev) => {
+        const prevMap = new Map(prev.map((m) => [m.symbol, m]));
+        return markets.map((m) => {
+          const existing = prevMap.get(m.symbol);
+          if (existing && existing.midPrice > 0) {
+            return {
+              ...m,
+              bids: existing.bids.length ? existing.bids : m.bids,
+              asks: existing.asks.length ? existing.asks : m.asks,
+            };
+          }
+          return m;
         });
-        setPerpsError(null);
-        setLastUpdated(Date.now());
-      }
+      });
+      setPerpsError(null);
+      setLastUpdated(Date.now());
     } catch (err) {
       setPerpsError(err instanceof Error ? err.message : 'Unable to fetch Phoenix perps');
     } finally {
@@ -52,15 +47,10 @@ export function useMarketData(trackedSymbols: string[] = []) {
 
   const fetchPredictions = useCallback(async () => {
     try {
-      const res = await fetch('/api/predictions');
-      if (!res.ok) throw new Error(`Jupiter Prediction API status ${res.status}`);
-      const data = (await res.json()) as { markets?: PredictionMarket[]; error?: string };
-      if (data.error) throw new Error(data.error);
-      if (Array.isArray(data.markets)) {
-        setPredictions(data.markets);
-        setPredictionsError(null);
-        setLastUpdated(Date.now());
-      }
+      const markets = await fetchPredictionMarkets();
+      setPredictions(markets);
+      setPredictionsError(null);
+      setLastUpdated(Date.now());
     } catch (err) {
       setPredictionsError(
         err instanceof Error ? err.message : 'Unable to fetch Jupiter prediction markets'
@@ -74,8 +64,8 @@ export function useMarketData(trackedSymbols: string[] = []) {
     fetchPerps();
     fetchPredictions();
 
-    const perpInterval = setInterval(fetchPerps, 15_000);
-    const predInterval = setInterval(fetchPredictions, 25_000);
+    const perpInterval = setInterval(fetchPerps, 25_000);
+    const predInterval = setInterval(fetchPredictions, 30_000);
 
     return () => {
       clearInterval(perpInterval);
